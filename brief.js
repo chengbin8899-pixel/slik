@@ -20,7 +20,7 @@ function setUnits(){
  field('weight').value = mm || '';
  fabricFields.querySelectorAll('input,select').forEach(el => el.disabled = !mm);
 }
-product.addEventListener('change',setUnits);
+
 setUnits();
 build.disabled = false;
 
@@ -84,6 +84,7 @@ function generateBrief() {
     "Destination market: " + (market || "To be confirmed"),
     "",
     ...(!split.disabled && split.value.trim()?['Pieces by design/colour: '+split.value.trim()]:[]),
+    ...Array.from(form.querySelectorAll('[data-spec]')).filter(el=>el.value.trim()).map(el=>el.dataset.spec+': '+el.value.trim()),
     'Priority: '+field('goal').value,
     'Arrival: '+(field('arrival').value||'Flexible'),
     'Packaging: '+field('pack').value,
@@ -151,3 +152,68 @@ const plan=new URLSearchParams(location.search).get('plan');
 if(requestedProduct==='90cm-double-sided-silk-scarf'&&plan&&/^[1-9]\d{0,5}(,[1-9]\d{0,5}){0,15}$/.test(plan)){
  split.value=plan;total.value=plan.split(',').reduce((s,v)=>s+Number(v),0);validateSplit();
 }
+
+;(()=>{
+ const host=field('style-details'),saved=new Map();
+ const common=['quantity','split','pack','requirements','width','weight','finish','shade','sample','goal'];
+ const scarf=[['Print direction','Single face','Double-sided','Woven design'],['Edge finish','Hand rolled','Machine finished'],['Artwork stage','Concept only','Artwork ready','Revised proof']];
+ const mask=[['Colour route','Choose from available shades','Match a supplied colour','Print my artwork'],['Strap preference','Covered elastic','Adjustable','Wide wrap'],['Branding','Embroidery','Printed logo','Woven label','No logo']];
+ const shawl=[['Design','Solid colour','Printed artwork','Gradient','Woven pattern'],['Finish','Rolled edge','Fringe','Other finish']];
+ const pillow=[['Closure','Envelope','Concealed zip'],['Set format','Single case','Pair','Coordinated gift set']];
+ const hair=[['Assortment','One shade','Mixed shades','Matching accessory set'],['Presentation unit','Single','Set of three','Other set size']];
+ const fieldsFor=key=>key==='silk-pillowcase'?pillow:key==='silk-scrunchies'?hair:groups[key];
+ const groups={};
+ for(const [i,set] of [scarf,mask,shawl].entries())for(const o of product.querySelectorAll('optgroup')[i].children)groups[o.value]=set;
+ const route={scarf:['silk-square-scarf','Finished sample'],mask:['silk-sleep-mask','Finished sample'],shawl:['silk-shawl','Finished sample'],cloth:['14-momme-silk-twill','Swatch card']};
+ const from=new URLSearchParams(location.search).get('review');
+ const initial=Object.hasOwn(route,from)&&route[from][0]===product.value?route[from]:null;
+ let last;
+ function render(){
+  const key=product.value;
+  if(last===key)return;
+  if(last){
+   const state={};
+   for(const id of common)state[id]=field(id).value;
+   for(const el of host.querySelectorAll('[data-spec]'))state[el.dataset.spec]=el.value;
+   state.ref=form.dataset.ref;
+   saved.set(last,state);
+  }
+  const prev=saved.get(key);
+  if(last||prev){
+   for(const id of common){
+    const el=field(id);
+    if(prev)el.value=prev[id];
+    else if(el.tagName==='SELECT')el.selectedIndex=0;
+    else el.value='';
+   }
+   delete form.dataset.ref;
+   if(prev?.ref)form.dataset.ref=prev.ref;
+  }
+  const set=fieldsFor(key);
+  host.replaceChildren();
+  host.hidden=!set;
+  if(set){
+   const h=document.createElement('summary');h.textContent='Sample details · optional';host.append(h);
+   const tip=document.createElement('p');tip.textContent='Choose what to request. Availability, minimums and charges need confirmation.';host.append(tip);
+   const choices=[['Sample requested','Fabric swatch',...(set===scarf||set===shawl?['Print strike-off']:[]),'Finished sample','No sample yet'],...set];
+   if(key==='ombre-silk-chiffon-wrap'||key==='silk-shawl')choices.push(['Fade direction','Along the length','Across the width','No gradient']);
+   const ask=set===mask?'Colour reference and logo position':set===shawl?'Finished size and colour placement':set===scarf?'Size, fabric and colour reference':set===hair?'Band width and colours per set':'Case size and colour reference';
+   choices.push([ask]);
+   for(const [label,...options] of choices){
+    const wrap=document.createElement('label');wrap.textContent=label;
+    const el=document.createElement(options.length?'select':'input');el.dataset.spec=label;
+    if(options.length){el.add(new Option('To discuss',''));for(const opt of options)el.add(new Option(opt,opt))}
+    else el.maxLength=140;
+    el.value=prev?.[label]||'';
+    if(last===undefined&&initial&&label==='Sample requested')el.value=initial[1];
+    wrap.append(el);host.append(wrap);
+   }
+   host.open=true;
+  }
+  if(last===undefined&&initial)field('goal').value='Sample and courier costs';
+  if(last!==undefined)field('switch-note').textContent=prev?'Restored this style’s details. Check the quantity and unit.':'Check the unit. Each style keeps its own quantities and sample notes on this page.';
+  last=key;
+ }
+ render();
+ product.addEventListener('change',()=>{render();setUnits();if(saved.has(last))field('weight').value=saved.get(last).weight;invalidate()});
+})();
